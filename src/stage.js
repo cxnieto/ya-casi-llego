@@ -173,7 +173,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     sky.value.lerpColors(a.sky, b.sky, t); sun.color.lerpColors(a.sun, b.sun, t); sun.intensity = a.power + (b.power - a.power) * t; fill.color.lerpColors(a.fill, b.fill, t); P.lerpVectors(a.from, b.from, t)
     const c = eye.at, r = min(40, eye.dist * 0.62); sun.target.position.copy(c); sun.position.copy(c).addScaledVector(P, 1.6); const s = sun.shadow.camera; if (Math.abs((s.right ?? 0) - r) > 1) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 10; s.far = 160; s.updateProjectionMatrix() }
   }
-  let level = 0, slow = 0, seen = 0
+  let level = 0, climbs = 0, times = []
   function draw(dt, real = dt * 1000) {
     now += real
     const live = tweens; tweens = []
@@ -186,7 +186,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     land.lights.forEach((l, i) => { const on = sin(T * 0.8 + i * 2) > 0; l.parts.red.material.emissive.set('#ff3048'); l.parts.red.material.emissiveIntensity = on ? 1.2 : 0.1 })
     cars.forEach((c, i) => { const span = 9, u = (T * (0.55 + i * 0.09) + i * 27) % 99, n = Math.floor(u), f = u - n; if (n >= 98) { c.visible = false; return } const p = along(n, n + 1, f), q = f < 0.9 ? along(n, n + 1, f + 0.08) : along(n + 1, n + 2, f - 0.92); let d = 9; for (const a of actors) d = min(d, a.position.distanceTo(p)); c.show = (c.show ?? 0) + ((d < 2.6 || homeCast ? 0 : 1) - (c.show ?? 0)) * k; c.visible = c.show > 0.05; c.scale.setScalar(0.36 * c.show + 0.001); const h = Math.atan2(q.x - p.x, q.z - p.z); c.rotation.y = h; c.position.set(p.x - cos(h) * 0.62, p.y + 0.12, p.z + sin(h) * 0.62) })
     actors.forEach((a, i) => { const b = a.body, w = T * (a.on ? 5.5 : 2.4) + a.mood; let turn = (a.look ?? 0) * 0.55 - b.rotation.y; turn = Math.atan2(sin(turn), cos(turn)); b.rotation.y += turn * (1 - Math.exp(-dt * 12)); a.scale.setScalar(a.scale.x + ((a.big ?? 1) - a.scale.x) * k); if (!calm) { b.parts.head.rotation.z = sin(w) * (a.on || homeCast ? 0.1 : 0.05); b.parts.head.rotation.x = sin(w * 0.7) * 0.05; b.position.y = a.party ? Math.abs(sin(T * 7)) * 0.7 : a.on || homeCast ? Math.abs(sin(w * 0.8)) * 0.09 : 0; if (a.party) b.rotation.y += dt * 5 } })
-    const on = actors.find(a => a.on); if (on && arrow.visible) { arrow.position.copy(on.position).y += 3.55 * on.scale.x / 0.92 + sin(T * 5) * 0.16; arrow.rotation.set(PI / 4, T * 2.4, 0.615); aura.position.copy(on.position); aura.position.y = max(0.1, on.car ? -9 : on.position.y + 0.04); aura.material.opacity = 0.34 + sin(T * 5) * 0.12; aura.scale.setScalar(1 + sin(T * 5) * 0.06) }
+    const on = actors.find(a => a.on); if (on && arrow.visible) { arrow.position.copy(on.position).y += 3.55 * on.scale.x / 0.92 + sin(T * 5) * 0.16; arrow.rotation.set(PI / 4, T * 2.4, 0.615); aura.position.copy(on.position); let row = 0; for (let r = 1; r < 10; r++) if (Math.abs(rowZ(r) - on.position.z) < Math.abs(rowZ(row) - on.position.z)) row = r; aura.position.y = rowY(row) + 0.34; aura.material.opacity = 0.34 + sin(T * 5) * 0.12; aura.scale.setScalar(1 + sin(T * 5) * 0.06) }
     fly(bits, dt); fly(balls, dt)
     // Camera
     let to = want
@@ -202,8 +202,13 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
   let alive = true
   const tick = () => {
     if (!alive) return; const t = performance.now(), dt = min(0.05, (t - clock) / 1000), real = t - clock; clock = t; draw(dt, real)
-    // A machine that cannot keep up gets fewer pixels, then smaller shadows, and at the end none.
-    if (++seen > 6 && level < 3 && real < 3000) { slow = slow * 0.93 + real * 0.07; if (slow > 32 && (seen > 60 || slow > 110)) { level = slow > 110 ? 3 : level + 1; slow = 0; seen = 0; if (level === 3) sun.castShadow = false; stage.size(size.w, size.h, size) } }
+    // A machine that cannot keep up gets fewer pixels, and at the end no shadows. The middle frame decides, so a single pause does not count, and quality comes back.
+    if (real < 3000) times.push(real)
+    if (times.length >= 45 || (times.length >= 6 && times.reduce((x, y) => x + y) > 5000)) {
+      const middle = times.sort((x, y) => x - y)[times.length >> 1], was = level; times = []
+      if (middle > 30 && level < 3) level = middle > 110 ? 3 : level + 1; else if (middle < 12 && level > 0 && climbs < 4) { level--; climbs++ }
+      if (level !== was) { sun.castShadow = level < 3; stage.size(size.w, size.h, size) }
+    }
     if (still) setTimeout(tick, 700); else requestAnimationFrame(tick)
   }
   stage.run = () => { clock = performance.now(); tick() }; stage.stop = () => { alive = false }
