@@ -2,7 +2,8 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three'
 import { board, GOAL } from '../rules.js'
 import { build, Kit } from './kit.js'
-import { props, scenery, vehicles } from './models.js'
+import { copy, Garden } from './library.js'
+import { props, vehicles } from './models.js'
 
 const STEP = 3.1, ROW = 4.1, CANAL = 6.2
 export const rowZ = r => 20.5 - r * ROW - (r > 5 ? CANAL : 0), rowY = r => r * 0.34 + (r > 5 ? 0.5 : 0), colX = c => (c - 4.5) * STEP
@@ -13,7 +14,7 @@ export function along(from, to, f) {
   if (from > to) return along(to, from, 1 - f)
   const a = cell(from), b = cell(to), r = Math.floor(from / 10)
   if (r === Math.floor(to / 10) || to - from > 1) return a.lerp(b, f)
-  if (r === 5) { a.lerp(b, f); a.y += Math.sin(Math.PI * f) ** 0.8 * 2.7; return a }
+  if (r === 5) { const h = Math.max(0, Math.min(1, (f - 0.13) / 0.74)), up = a.y + (b.y - a.y) * h; a.lerp(b, f); a.y = up + Math.sin(Math.PI * h) ** 0.9 * 2.7; return a } // flat beside both squares, so the bridge does not cover them
   const s = Math.sin(Math.PI * f), side = Math.sign(a.x)
   return new Vector3(a.x + side * s * 2.3, a.y + (b.y - a.y) * Math.max(0, Math.min(1, (f - 0.1) / 0.3)), a.z + ((b.z - a.z) * (1 - Math.cos(Math.PI * f))) / 2)
 }
@@ -60,7 +61,7 @@ function decals() { // one picture with the hundred squares
   const c = e.getContext('2d'), pos = [], uv = [], h = 0.84
   board.forEach((k, i) => {
     const x = i % N, y = Math.floor(i / N); c.save(); c.translate(x * S, y * S)
-    if (k === 'road') text(c, i, 64, 68, 56, '#d9bf95'); else { signs[k](c); }
+    if (k === 'road') text(c, i, 64, 68, 60, '#a8844f'); else { signs[k](c); }
     c.restore()
     const p = cell(i), Y = p.y + 0.115, u = x / N, v = 1 - y / N, d = 1 / N
     pos.push(p.x - h, Y, p.z - h, p.x - h, Y, p.z + h, p.x + h, Y, p.z - h, p.x + h, Y, p.z - h, p.x - h, Y, p.z + h, p.x + h, Y, p.z + h)
@@ -119,24 +120,24 @@ export function island() {
   for (const x of [-1.2, 0, 1.2]) k.tube(0.09, 0.09, 3.5, '#8fa3c7', [a.x, 5.88 - Math.abs(x) * 0.12, mid + x], [0, 0, Math.PI / 2], 6)
 
   // The west: houses, the fair, the mall, the market, the beach and the lookout.
-  const put = (what, x, r, dz = -2.05, turn = 0, size = 1) => k.put(what, [x, rowY(r) - 0.02, rowZ(r) + dz], turn, size), roofs = ['#ff6b57', '#ff9440', '#e0465a', '#c95bd0'], walls = ['#ffe28a', '#ffc1d5', '#bdeaff', '#d6f7b8', '#fff3d6', '#ffd0a8']
-  const taken = (r, x) => board.some((kind, i) => Math.floor(i / 10) === r && ['gas', 'stop', 'police', 'jail', 'place', 'light'].includes(kind) && Math.abs(cell(i).x + (kind === 'light' ? 1.2 : 0) - x) < 1.75)
-  for (let r = 0; r < 5; r++) for (let i = 0; i < 10; i++) { const x = -14 + i * 3.1; if (taken(r, x)) continue; const n = (r * 5 + i * 3) % 7; if (n < 3) put(scenery.house(walls[(r + i) % 6], roofs[(r * 2 + i) % 4]), x, r, -2.1, 0, 0.56); else if (n === 3) put(scenery.palm(0.42), x, r); else if (n === 4) put(scenery.tree(['#39b861', '#2fae57', '#59c94e'][i % 3], 0.56), x, r); else put(scenery.bush(), x, r, -2.05, i, 0.8) }
-  const wide = scenery.house('#ffcf24', '#ff4d5e'); k.put(wide, [HOUSE.x, 0, HOUSE.z - 0.4], 0.35, 1.3)
-  put(scenery.tree('#39b861', 1), -21.4, 0, -1.6); put(scenery.bush(), -19.4, 0, 2.6, 1); put(scenery.palm(0.8), 19, 0, 1); put(scenery.palm(0.95), 21, 0, -1.4, 2); put(scenery.bush('#6ddf5c'), 17.6, 0, 2.8, 2)
-  for (const [x, c] of [[17.6, '#ff4d5e'], [20.2, '#7a4dff']]) { const tent = new Kit(); tent.tube(1.1, 1.1, 1.1, '#fff7e0', [0, 0.55, 0], undefined, 12).cone(1.5, 1.2, c, [0, 1.7, 0], undefined, 12).ball(0.14, '#ffcf24', [0, 2.35, 0]); put(tent, x, 1, 2.2) }
-  const mall = new Kit(); mall.box(5, 2, 3, '#fff7e8', [0, 1, 0], [0, 0, 0], 0.2).box(5.1, 0.5, 3.1, '#e6267a', [0, 1.7, 0], [0, 0, 0], 0.12).box(1.7, 1.2, 0.2, '#a7e6ff', [0, 0.6, 1.5], [0, 0, 0], 0.08).box(1.2, 1, 1.2, '#36c5f0', [1.4, 2.4, 0], [0, 0, 0], 0.16).box(1, 0.7, 1, '#ffcf24', [-1.3, 2.3, 0.2], [0, 0, 0], 0.16); put(mall, -20, 1, -0.4, 0.2)
-  put(scenery.tree('#59c94e', 0.8), -20.4, 2, 0.6); put(scenery.palm(0.7), -18.6, 2, -1)
-  for (const [i, c, f] of [[0, '#ff4d5e', ['#ffb13d', '#ffd23c']], [1, '#19c3a6', ['#ff4d5e', '#46cf6b']], [2, '#7a4dff', ['#ff9440', '#a5e34d']]]) put(scenery.stall(c, f), 19.4 + (i === 1 ? 0.8 : 0), 3, 1.7 - i * 1.8, -0.35, 0.95)
-  k.box(6.2, 0.12, 7.6, '#ffe9ae', [-20.3, rowY(3) + 0.05, rowZ(3) - 1.3], [0, 0, 0], 0.05); for (const [x, z, c] of [[-20.6, 1.6, '#ff4d5e'], [-19.2, -1, '#36c5f0'], [-21.4, -2.6, '#ffcf24']]) k.put(scenery.umbrella(c), [x, rowY(3) + 0.08, rowZ(3) + z], 0, 0.9); put(scenery.palm(0.9), -18.2, 3, -3.4, 3); put(scenery.palm(0.75), -22, 3, 0, 1)
-  const hill = new Kit(); hill.ball(3.4, '#5cc75a', [0, -0.4, 0], [1, 0.8, 0.9]).tube(0.5, 0.7, 2.6, '#fff7e8', [0, 3.2, 0]).tube(1, 0.8, 0.7, '#a7e6ff', [0, 4.7, 0]).cone(1.2, 0.8, '#ff6b57', [0, 5.4, 0]); put(hill, 20.4, 5, 1.6, 0, 0.9); put(scenery.tree('#39b861', 0.8), 17.4, 5, 0); put(scenery.palm(0.8), -20.6, 5, 0.4, 1)
+  const trees = new Garden(), put = (what, x, r, dz = -2.05, turn = 0, size = 1) => (typeof what === 'string' ? trees.plant(what, x, rowY(r) - 0.02, rowZ(r) + dz, turn, size) : k.put(what, [x, rowY(r) - 0.02, rowZ(r) + dz], turn, size))
+  const taken = (r, x) => board.some((kind, i) => Math.floor(i / 10) === r && ['gas', 'stop', 'police', 'jail', 'place', 'light', 'cone'].includes(kind) && Math.abs(cell(i).x + (kind === 'light' ? 1.2 : kind === 'police' ? 0.5 : 0) - x) < (kind === 'jail' ? 1.9 : 1.75))
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 10; i++) { const x = -14 + i * 3.1; if (taken(r, x)) continue; const n = (r * 5 + i * 3) % 7; if (n < 3) put(`house${(r + i * 3) % 4}`, x, r, -2.02, 0, [0.6, 0.6, 0.43]); else if (n === 3) put('palm', x - 0.16, r, -2.05, i * 1.7, 0.31); else if (n === 4) put(i % 2 ? 'tree' : 'mango', x, r, -2.05, i, 0.5); else put('bush', x, r, -2.05, i, 0.95) }
+  trees.plant('home', HOUSE.x - 0.9, 0, HOUSE.z - 0.4, 0.35, 1.45)
+  put('tree', -21.9, 0, -1.9, 0, 0.9); put('bush', -21, 0, 3.7, 1, 1.3); put('palm', 18.2, 0, 2, 0, 0.85); put('palm', 21.2, 0, -1.3, 2); put('bush', 20.6, 0, 3.6, 2, 1.3); put('mango', 5.4, 0, 3.7, 2, 0.7); put('bush', 9.6, 0, 3.6, 3, 1.2);
+  for (const [x, c] of [[17.6, '#ff4256'], [20.6, '#7a4dff']]) { const tent = new Kit(); for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; tent.box(0.56, 1.1, 0.06, i % 2 ? c : '#fff7e0', [Math.sin(t) * 1.05, 0.55, Math.cos(t) * 1.05], [0, t, 0], 0.02) } tent.cone(1.42, 1.1, c, [0, 1.6, 0], undefined, 24).tube(1.42, 1.42, 0.12, '#fff7e0', [0, 1.08, 0], undefined, 24).tube(0.03, 0.03, 0.6, '#ffffff', [0, 2.35, 0], undefined, 6).box(0.4, 0.22, 0.03, '#ffcf24', [0.2, 2.5, 0], [0, 0, 0], 0); put(tent, x, 1, 2.2) }
+  const mall = new Kit(); mall.box(5, 2, 3, '#fff7e8', [0, 1, 0], [0, 0, 0], 0.12).box(5.16, 0.42, 3.16, '#e6267a', [0, 1.92, 0], [0, 0, 0], 0.1).box(1.2, 0.8, 1.2, '#36c5f0', [1.4, 2.5, -0.3], [0, 0, 0], 0.12).box(1, 0.6, 1, '#ffcf24', [-1.3, 2.4, -0.3], [0, 0, 0], 0.12); for (const x of [-1.8, -0.9, 0.9, 1.8]) mall.box(0.74, 0.86, 0.08, '#a7e6ff', [x, 0.78, 1.5], [0, 0, 0], 0.03).box(0.86, 0.12, 0.4, x < 0 ? '#ff7a3d' : '#19c3a6', [x, 1.34, 1.62], [0.3, 0, 0], 0.03); mall.box(0.86, 1.2, 0.1, '#5aa6d8', [0, 0.66, 1.5], [0, 0, 0], 0.03).box(1.2, 0.16, 0.6, '#e6267a', [0, 1.4, 1.7], [0, 0, 0], 0.05); put(mall, -20, 1, -0.4, 0.2)
+  put('mango', -20.8, 2, 0.6, 0, 0.95); put('palm', -18.7, 2, -1, 0, 0.75)
+  for (const i of [0, 1, 2]) put(`stall${i}`, 19.6 + (i === 1 ? 0.7 : 0), 3, 1.6 - i * 1.9, -0.35, 0.86)
+  k.box(6.2, 0.12, 7.6, '#ffe9ae', [-20.3, rowY(3) + 0.05, rowZ(3) - 1.3], [0, 0, 0], 0.05); for (const [i, x, z] of [[0, -22, 1.5], [1, -19, -0.8], [2, -22, -2.6]]) trees.plant(`umbrella${i}`, x, rowY(3) + 0.1, rowZ(3) + z, 0, 0.8); put('palm', -18.5, 3, -4.2, 3, 0.75)
+  const hill = new Kit(); hill.ball(3.4, '#5cc75a', [0, -0.4, 0], [1, 0.8, 0.9]).tube(0.5, 0.7, 2.6, '#fff7e8', [0, 3.2, 0]).tube(0.56, 0.6, 0.4, '#ff4256', [0, 3.5, 0]).tube(0.95, 0.75, 0.16, '#ffffff', [0, 4.42, 0]).tube(0.72, 0.72, 0.62, '#a7e6ff', [0, 4.8, 0]).cone(1.05, 0.7, '#f0563f', [0, 5.46, 0]).ball(0.1, '#ffcf24', [0, 5.86, 0]); put(hill, 20.4, 5, 1.6, 0, 0.9); put('tree', 17.2, 5, -1, 0, 0.8); put('palm', -20.6, 5, 0.4, 1, 0.85)
   // The city: colored houses of the old quarter, the park, the university and the towers.
-  for (let r = 6; r < 9; r++) for (let i = 0; i < 10; i++) { const x = -14 + i * 3.1; if (taken(r, x)) continue; const n = (r * 3 + i * 5) % 6; if (n < 3) { const flat = new Kit(), c = ['#ff9aa8', '#8fd8ff', '#ffe07a', '#b8f0c0', '#d9b8ff'][(r + i * 2) % 5]; flat.box(1.5, 1.5, 0.95, c, [0, 0.75, 0], [0, 0, 0], 0.08).box(1.6, 0.14, 1.05, '#fff7e8', [0, 1.52, 0], [0, 0, 0], 0.04); for (const wx of [-0.42, 0, 0.42]) flat.box(0.24, 0.42, 0.06, '#ffffff', [wx, 1.02, 0.48], [0, 0, 0], 0.03).box(0.24, 0.36, 0.06, wx ? '#a7e6ff' : '#7a4a25', [wx, 0.36, 0.48], [0, 0, 0], 0.03); flat.box(1.4, 0.06, 0.24, '#fff7e8', [0, 0.74, 0.56], [0, 0, 0], 0.02); put(flat, x, r, -2.05, 0, 0.92) } else if (n === 3) put(scenery.tree('#39b861', 0.55), x, r); else put(scenery.bush(), x, r, -2.05, i, 0.7) }
-  const pond = new Kit(); pond.tube(1.6, 1.6, 0.4, '#fff7e8', [0, 0.2, 0]).tube(1.35, 1.35, 0.42, '#5fdcf5', [0, 0.22, 0]).tube(0.2, 0.3, 1, '#fff7e8', [0, 0.7, 0]).tube(0.7, 0.3, 0.2, '#fff7e8', [0, 1.2, 0]); put(pond, 19.8, 7, 0); for (const [x, z] of [[17.4, 1.4], [22, 1.6], [21.6, -1.6], [17.6, -1.4]]) put(scenery.tree(x > 20 ? '#59c94e' : '#2fae57', 0.8), x, 7, z)
-  const uni = new Kit(); uni.box(4, 1.7, 2.2, '#fff3d6', [0, 0.85, 0], [0, 0, 0], 0.1).ball(0.95, '#17bfa6', [0, 1.8, 0], [1, 0.9, 1]).box(1.8, 0.2, 0.7, '#ffffff', [0, 1.4, 1.3], [0, 0, 0], 0.05); for (const x of [-0.7, -0.24, 0.24, 0.7]) uni.tube(0.1, 0.1, 1.3, '#ffffff', [x, 0.66, 1.5], undefined, 8); put(uni, -20, 7, 0, 0.25)
-  const tower = (c, h, x, r, dz, w = 1.9) => put(scenery.tower(c, h, w), x, r, dz)
-  tower('#ffd6a5', 4.4, 18, 6, 0.4); tower('#c9b8ff', 6, 20.8, 6, -0.6); tower('#ffffff', 3.6, -18.6, 6, 0.2); tower('#ffc1d5', 5.4, -21, 6, -0.8); tower('#bdeaff', 7, 18.4, 8, 0); tower('#ffe28a', 5, 21, 8, 1); tower('#d6f7b8', 6, -20.6, 8, 0.6, 1.8); tower('#ffffff', 8.5, 19.6, 9, -3); tower('#ffc1d5', 6.4, 16.6, 9, -4.4); tower('#c9b8ff', 9, 13.4, 9, -5.6, 2.2); tower('#ffd6a5', 6.8, 10.4, 9, -4.6); tower('#ffffff', 7.6, 4.4, 9, -5.8, 1.8); tower('#bdeaff', 5.6, 1.8, 9, -4.4, 1.7); put(scenery.twist('#19c3a6', 10.5), 7.4, 9, -5.8)
-  g.add(k.mesh())
+  for (let r = 6; r < 9; r++) for (let i = 0; i < 10; i++) { const x = -14 + i * 3.1; if (taken(r, x)) continue; const n = (r * 3 + i * 5) % 6; if (n < 3) put(`colonial${(r + i * 2) % 5}`, x, r, -2.1, 0, [0.94, 0.94, 0.8]); else if (n === 3) put('tree', x, r, -2.05, i, 0.58); else put('bush', x, r, -2.05, i, 0.85) }
+  const pond = new Kit(); pond.tube(1.6, 1.7, 0.4, '#fff7e8', [0, 0.2, 0], undefined, 32).tube(1.35, 1.35, 0.42, '#5fdcf5', [0, 0.22, 0], undefined, 32).spin([[0.34, 0.3], [0.16, 0.5], [0.14, 1], [0.72, 1.22], [0.66, 1.3], [0.1, 1.24], [0.08, 1.5], [0.32, 1.62], [0, 1.66]], '#fff7e8'); put(pond, 19.8, 7, 0); for (const [x, z] of [[17.3, 1.3], [22.2, 1.5], [22.2, -1.1], [17.4, -1.1]]) put(x > 20 ? 'mango' : 'tree', x, 7, z, x, 0.72)
+  const uni = new Kit(); uni.box(4, 1.7, 2.2, '#fff3d6', [0, 0.85, 0], [0, 0, 0], 0.06).box(4.2, 0.16, 2.4, '#ffffff', [0, 1.72, 0], [0, 0, 0], 0.04).ball(0.9, '#17bfa6', [0, 1.78, 0], [1, 0.9, 1]).ball(0.12, '#ffcf24', [0, 2.66, 0]).box(1.9, 0.18, 0.8, '#ffffff', [0, 1.42, 1.34], [0, 0, 0], 0.04).box(2, 0.12, 0.9, '#e9e2d2', [0, 0.06, 1.4], [0, 0, 0], 0.03).box(0.5, 0.9, 0.06, '#7a4a25', [0, 0.52, 1.1], [0, 0, 0], 0.02); for (const x of [-0.78, -0.27, 0.27, 0.78]) uni.tube(0.09, 0.1, 1.24, '#ffffff', [x, 0.72, 1.56], undefined, 12); for (const x of [-1.6, 1.6]) for (const y of [0.55, 1.2]) uni.box(0.5, 0.4, 0.06, '#8fdcf7', [x, y, 1.1], [0, 0, 0], 0.02); put(uni, -20, 7, 0, 0.25)
+  const high = [5, 6.6, 7.6, 5.8, 8.4], tower = (n, h, x, r, dz, w = 1.9) => put(`tower${n}`, x, r, dz, 0, [w / 2, h / high[n], w / 2])
+  tower(0, 4.4, 18.2, 6, 0.4); tower(1, 6, 21, 6, -0.6); tower(2, 3.8, -18.4, 6, 0.2); tower(3, 5.4, -21.2, 6, -0.8); tower(4, 7, 18.2, 8, 0); tower(0, 5, 21.2, 8, 0.8); tower(1, 6, -20.4, 8, 0.6, 1.8); tower(2, 8.5, 19.6, 9, -3); tower(3, 6.4, 16.4, 9, -4.4); tower(1, 9, 13.2, 9, -5.6, 2.1); tower(0, 6.8, 10.2, 9, -4.6); tower(2, 7.6, 4.2, 9, -5.8, 1.8); tower(4, 5.6, 1.4, 9, -4.4, 1.7); put('twist', 7.2, 9, -5.8, 0, 0.95)
+  g.add(k.mesh()); trees.grow(g)
 
   // The locks: two walls, water, and two pairs of gates that open for whoever arrives.
   const lock = new Kit(), { x, y, z } = LOCK
@@ -144,21 +145,22 @@ export function island() {
   for (const px of [-9.8, -6, -2, 2, 5]) lock.box(0.8, 1, 0.8, '#fff7e8', [x + px, y + 1.7, z - 2.2], [0, 0, 0], 0.1).box(1, 0.2, 1, '#ff6b57', [x + px, y + 2.3, z - 2.2], [0, 0, 0], 0.06)
   g.add(lock.mesh()); g.gates = []
   for (const gx of [-7.6, 1.2]) for (const s of [-1, 1]) { const door = build(new Kit().box(0.3, 1.5, 1.85, '#ffcf24', [0, 0, -s * 0.9], [0, 0, 0], 0.08).box(0.36, 0.2, 1.8, '#2b1c2e', [0, 0.3, -s * 0.9], [0, 0, 0], 0.03)); door.position.set(x + gx, y + 1.05, z + s * 1.75); door.rotation.y = s * 0.35; door.home = door.rotation.y; door.side = s; g.add(door); g.gates.push(door) }
-  const last = build(scenery.ship()); last.scale.setScalar(0.62); last.rotation.y = -Math.PI / 2; last.position.set(x - 3, y + 0.5, z); g.add(last); g.boat = last
+  const last = copy('ship'); last.scale.setScalar(0.62); last.rotation.y = -Math.PI / 2; last.position.set(x - 3, y + 0.5, z); g.add(last); g.boat = last
 
   // What moves on its own.
   const spin = new Group(), legs = new Kit(); for (const s of [-1, 1]) legs.tube(0.1, 0.1, 3.4, '#ffffff', [s * 0.8, 1.5, -0.3], [0, 0, s * 0.48], 8).tube(0.1, 0.1, 3.4, '#ffffff', [s * 0.8, 1.5, 0.3], [0, 0, s * 0.48], 8)
-  const wheel = scenery.wheel().mesh(); wheel.position.y = 3; spin.add(wheel, legs.mesh()); spin.position.set(20.4, rowY(2) - 0.05, rowZ(2) - 0.4); spin.rotation.y = -0.35; g.add(spin); g.wheel = wheel
-  const ship = build(scenery.ship()); ship.scale.setScalar(0.66); ship.rotation.y = -Math.PI / 2; ship.position.set(0, -1, (rowZ(5) + rowZ(6)) / 2); g.add(ship); g.ship = ship
+  const wheel = copy('ferris'); wheel.position.y = 3; spin.add(wheel, legs.mesh()); spin.position.set(20.4, rowY(2) - 0.05, rowZ(2) + 0.7); spin.rotation.y = -0.35; g.add(spin); g.wheel = wheel
+  const ship = copy('ship'); ship.scale.setScalar(0.66); ship.rotation.y = -Math.PI / 2; ship.position.set(0, -1, (rowZ(5) + rowZ(6)) / 2); g.add(ship); g.ship = ship
   g.lights = board.flatMap((kind, i) => { const p = cell(i), add = (m, dx, dz, s, turn = 0) => { m.position.set(p.x + dx, p.y - 0.2, p.z + dz); m.scale.setScalar(s); m.rotation.y = turn; g.add(m); return m }
     if (kind === 'light') return [add(props.light(), 1.2, -1.5, 0.62)]
     if (kind === 'gas') add(props.pump(), 0, -2.05, 0.62)
     if (kind === 'stop') add(props.shelter(), 0, -2, 0.55)
     if (kind === 'police') add(props.booth(), -0.5, -2.05, 0.62)
-    if (kind === 'jail') add(props.jail(), 0, -2.25, 0.52)
+    if (kind === 'jail') add(props.jail(), 0, -2.12, 0.46)
     if (kind === 'cone') { add(props.cone(), -0.75, -1.35, 0.62); add(props.cone(), 0.75, -1.35, 0.62) }
     return [] })
-  g.clouds = [[-34, 11, -50, 2.6], [26, 14, -58, 3], [2, 18, -70, 3.6], [50, 9, -46, 2.2], [-58, 15, -64, 3]].map(([cx, cy, cz, s]) => { const m = scenery.cloud().mesh(new MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.25 })); m.position.set(cx, cy, cz); m.scale.setScalar(s); m.castShadow = false; g.add(m); return m })
+  const haze = new MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.25 })
+  g.clouds = [[-34, 11, -50, 2.6], [26, 14, -58, 3], [2, 18, -70, 3.6], [50, 9, -46, 2.2], [-58, 15, -64, 3]].map(([cx, cy, cz, s]) => { const m = copy('cloud'); m.traverse(x => { if (x.isMesh) { x.material = haze; x.castShadow = false } }); m.position.set(cx, cy, cz); m.scale.setScalar(s); g.add(m); return m })
   return g
 }
-export const traffic = () => [vehicles.car('#ff6fa3', '#8c2f59'), vehicles.car('#36c5f0', '#155f80'), vehicles.car('#a5e34d', '#4f7a1c'), vehicles.car('#ffffff', '#6b7391')]
+export const traffic = () => ['pink', 'sky', 'lime', 'white'].map(vehicles.car)

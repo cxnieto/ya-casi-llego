@@ -1,0 +1,130 @@
+"""Lights, camera and film."""
+import math
+import bpy
+from mathutils import Matrix, Vector
+from kit import linear
+
+
+def aim(o, at, to):
+    way = (Vector(at) - Vector(to)).normalized()
+    right = Vector((0, 1, 0)).cross(way).normalized()
+    up = way.cross(right)
+    o.matrix_world = Matrix.Translation(at) @ Matrix((right, up, way)).transposed().to_4x4()
+
+
+def lamp(kind, at, power, color, size=3, to=(0, 1, 0)):
+    d = bpy.data.lights.new("lamp", kind)
+    d.energy, d.color = power, linear(color)
+    if kind == "AREA":
+        d.size = size
+    if kind == "SUN":
+        d.angle = 0.25
+    o = bpy.data.objects.new("lamp", d)
+    bpy.context.scene.collection.objects.link(o)
+    aim(o, at, to)
+    return o
+
+
+def light(world=0.75):
+    w = bpy.data.worlds.new("w")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    n = w.node_tree
+    back = n.nodes.get("Background") or n.nodes.new("ShaderNodeBackground")
+    out = n.nodes.get("World Output") or n.nodes.new("ShaderNodeOutputWorld")
+    n.links.new(back.outputs[0], out.inputs[0])
+    back.inputs[0].default_value = (*linear("#cfe9ff"), 1)
+    back.inputs[1].default_value = world
+    lamp("SUN", (-4, 8, 7), 3.2, "#fff0d8")
+    lamp("SUN", (6, 4, -6), 2.0, "#a8dcff")
+
+
+def camera(x, y, w, h):
+    c = bpy.data.cameras.new("c")
+    c.type, c.ortho_scale = "ORTHO", max(w, h)
+    o = bpy.data.objects.new("c", c)
+    bpy.context.scene.collection.objects.link(o)
+    aim(o, (x, y + 9, 30), (x, y, 0))
+    bpy.context.scene.camera = o
+
+
+def lens(at, to, fov):
+    c = bpy.data.cameras.new("c")
+    c.angle = math.radians(fov)
+    o = bpy.data.objects.new("c", c)
+    bpy.context.scene.collection.objects.link(o)
+    aim(o, at, to)
+    bpy.context.scene.camera = o
+
+
+def render(file, w, h, samples=64, background=None):
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = samples, True, 5
+    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
+    s.view_settings.view_transform, s.view_settings.look = "Standard", "None"
+    s.render.film_transparent = background is None
+    if background:
+        n = s.world.node_tree
+        n.nodes["Background"].inputs[0].default_value = (*linear(background), 1)
+    s.render.image_settings.file_format = "PNG"
+    s.render.image_settings.color_mode = "RGBA" if background is None else "RGB"
+    s.render.filepath = file
+    bpy.ops.render.render(write_still=True)
+
+
+class Scene:
+    """Models as [name, at, turn, size] with an optional tilt of the head."""
+
+    def __init__(self, *things, at=(0, 3.9, 13.9), to=(0, 1.62, 0), fov=24):
+        self.things, self.at, self.to, self.fov = things, at, to, fov
+        self.uses = [t[0] for t in things]
+
+
+SCENES = {
+    "pirata": Scene(("pirata", (0.35, 0, -0.2), 0.66, 1.0), ("tuco", (-1.75, 0, 1.7), 0.4, 0.72)),
+    "taxi": Scene(("taxi", (0, 0, 0), 0.7, 1.2), ("iggy", (-0.28, 1.96, -0.3), 0.45, 0.78)),
+    "bus": Scene(("bus", (0.35, 0, -0.5), 0.62, 0.92), ("dore", (-1.8, 0, 1.9), 0.4, 0.66)),
+    "diablo": Scene(("diablo", (0.1, 0, -0.1), 0.66, 0.96)),
+    "metro": Scene(("metro", (0.95, 0.25, 0.2), 0.62, 0.98)),
+    "soborno": Scene(("bribe", (0, 0.1, 0), 0.35, 1.6), ("bill", (-1.6, 2.55, 0), 0.9, 0.85, 0.9, 0.4), ("bill", (1.45, 2.95, 0.2), -0.7, 0.8, 1.0, -0.4), ("bill", (0.1, 3.35, -0.5), 0.3, 0.8, 1.2, 0.2)),
+    "cono": Scene(("coney", (0, 0, 0.3), -0.16, 2.05), ("cone", (-1.95, 0, -1.2), 0.4, 1.1), ("cone", (2.0, 0, -1.1), 0.1, 1.1)),
+    "protesta": Scene(("protest", (-0.12, 0, 0), 0, 1.12)),
+    "gasolina": Scene(("can", (0.05, 0.02, 0), -0.4, 1.85)),
+    "firulais": Scene(("dog", (0.1, 0, 0), 0.5, 2.0)),
+    "choque": Scene(("pink", (1.34, 0.2, 0.2), -1.05, 0.84, -0.2), ("sky", (-1.34, 0.2, 0.2), 1.05, 0.84, -0.2)),
+    "policia": Scene(("patrol", (0.75, 0, -0.9), 0.62, 1.04), ("officer", (-1.35, 0, 1.3), 0.32, 1.02)),
+    **{f"face{i}": Scene((n, (0, 0, 0), 0.16, 1), at=(0, 1.95, 8.6), to=(0, y, 0), fov=f) for i, (n, y, f) in enumerate((("perico", 1.76, 16.2), ("iggy", 1.68, 15.6), ("tuco", 1.7, 16.2), ("dore", 1.64, 16.0)))},
+}
+
+
+def shoot(name, scene, made, file):
+    s = bpy.context.scene
+    for o in list(s.collection.objects):
+        s.collection.objects.unlink(o)
+    light(0.8)
+    copies = {}
+    for thing in scene.things:
+        which, at, turn, size, tilt, roll = (*thing, 0, 0)[:6]
+        spin = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, "Y") @ Matrix.Rotation(tilt, 4, "X") @ Matrix.Rotation(roll, 4, "Z") @ Matrix.Scale(size, 4)
+        for part in made[which]:
+            o = bpy.data.objects.new("copy", part.data)
+            s.collection.objects.link(o)
+            o.matrix_world = spin @ Matrix.Translation(part.location)
+    if name == "choque":
+        spark()
+    lens(scene.at, scene.to, scene.fov)
+    size = 400 if name.startswith("face") else 640
+    render(file, size, size, 96)
+
+
+def spark():
+    from kit import Model, bake, sticker
+
+    m = Model("spark", fine=99)
+    for r, tone, z in ((2.1, "#ffcf24", -1.3), (1.3, "#ff7a1a", -0.85)):
+        star = sticker([(math.cos(i / 24 * 2 * math.pi) * r * (1 if i % 2 else 0.66), 1.75 + math.sin(i / 24 * 2 * math.pi) * r * (1 if i % 2 else 0.66)) for i in range(24)], (0, 1.75), 0.35, "z")
+        star.transform(Matrix.Translation((0, 0, z)))
+        m.add(star, tone)
+    for o in bake(m, floor=False):
+        o.location = (0, 0, -1.2)

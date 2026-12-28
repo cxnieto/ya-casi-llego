@@ -4,9 +4,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { board, GOAL } from '../rules.js'
 import { along, cell, HOUSE, island, LOCK, names, rowY, rowZ, sign, signs, TILES, traffic, water } from './map.js'
+import { load } from './library.js'
 import { COLORS, props, travelers, vehicles } from './models.js'
 
-export { COLORS, sign, signs, TILES }
+export { COLORS, load, sign, signs, TILES }
 const { PI, sin, cos, min, max, random } = Math, V = (x, y, z) => new Vector3(x, y, z), UP = V(0, 1, 0)
 export const ease = {
   line: t => t, in: t => t * t * t, out: t => 1 - (1 - t) ** 3, both: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
@@ -18,7 +19,7 @@ const HOURS = [[0, '#a5e3ff', '#ffce8f', 2.7, '#b9e8ff', [-26, 26, 22]], [0.35, 
 
 export function createStage(canvas, { calm = false, still = false, onframe } = {}) {
   const gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  gl.shadowMap.enabled = !still; gl.shadowMap.type = PCFShadowMap; gl.toneMapping = NeutralToneMapping; gl.toneMappingExposure = 1.06; gl.outputColorSpace = SRGBColorSpace
+  gl.shadowMap.enabled = !still; gl.shadowMap.type = PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.toneMapping = NeutralToneMapping; gl.toneMappingExposure = 1.06; gl.outputColorSpace = SRGBColorSpace
   const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 1, 400), sky = { value: new Color('#8fdcff') }; scene.background = sky.value
   const pm = new PMREMGenerator(gl); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.34; pm.dispose()
   const sun = new DirectionalLight('#fff', 3), fill = new HemisphereLight('#bfeaff', '#c8b06a', 1.15); scene.add(sun, sun.target, fill, new AmbientLight('#fff', 0.12))
@@ -59,7 +60,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
   const face = (a, dir) => { if (dir.lengthSq() > 0.01) a.look = Math.atan2(dir.x, dir.z) }
   const squash = (a, much = 0.28, ms = 260) => tween(ms, t => { const k = sin(t * PI * 2.5) * (1 - t) * much; a.body.scale.set(1 + k, 1 - k, 1 + k) }, { to: ease.line })
   const drive = (car, from, to, ms, { after = 0, end, to: e = ease.both, height = 0 } = {}) => { car.visible = true; tween(ms, t => { car.position.lerpVectors(from, to, t); car.position.y += sin(t * PI) * height; const d = P.subVectors(to, from); car.rotation.y = Math.atan2(d.x, d.z) }, { after, end, to: e }) }
-  const loans = new Set(), lend = m => { m.scale.setScalar(0.0001); scene.add(m); loans.add(m); return m }, gone = m => { scene.remove(m); loans.delete(m); m.traverse(x => { if (x.geometry) x.geometry.dispose() }) }
+  const loans = new Set(), lend = m => { m.scale.setScalar(0.0001); scene.add(m); loans.add(m); return m }, gone = m => { scene.remove(m); loans.delete(m); m.traverse(x => { if (x.geometry && !x.geometry.userData.shared) x.geometry.dispose() }) }
   const pop = (m, s = 1, ms = 320, after = 0) => tween(ms, t => m.scale.setScalar(max(0.0001, s * t)), { to: ease.back, after }), hide = (m, after, ms = 220) => tween(ms, t => m.scale.multiplyScalar(max(0.01, 1 - t * 0.4)), { after, end: () => gone(m) })
   const garage = {}; const ride = (a, id) => { if (a.car) { gone(a.car) } const make = { pirata: vehicles.pirata, taxi: vehicles.taxi, bus: vehicles.bus, stop: vehicles.bus, diablo: vehicles.diablo, metro: vehicles.metro, patrol: vehicles.patrol }[id]; a.car = lend(make()); a.car.kind = id; a.car.top = { taxi: 1.55, patrol: 1.6, pirata: 2.1, metro: 1.8 }[id] ?? 2.35 }
 
@@ -92,7 +93,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     tween(ms, t => { if (a.ticket !== mark) return; a.position.lerpVectors(A, to, t); a.position.y += sin(t * PI) * high; a.body.rotation.x = flip * t * PI * 2; const s = sin(t * PI) * 0.16; a.body.scale.set(1 - s, 1 + s, 1 - s) }, { to: ease.line, end: () => { if (a.ticket !== mark) return; a.body.rotation.x = 0; squash(a, last ? 0.34 : 0.2, last ? 420 : 200); puff('ball', to, last ? 9 : 4, { colors: ['#fff', '#fff0cc'], speed: last ? 3 : 2, up: 1, size: 0.32, life: 0.4, fall: 1.5, grow: 1.2 }); if (last) wave(to, a.color, 1.7); if (bridge) thud(0.05) } })
   }
   const stage = {
-    gl, world: scene, camera, tween, puff, thud,
+    pace: 1, gl, world: scene, camera, tween, puff, thud,
     set sound(f) { sound = f },
     size(w, h, room = {}) { size = { w, h, top: 0, bottom: 0, left: 0, right: 0, ...room }; gl.setPixelRatio(still ? 0.4 : min(devicePixelRatio || 1, [2, 1.25, 1, 0.5][level])); gl.setSize(w, h, false); camera.aspect = w / h; camera.setViewOffset(w, h, (size.right - size.left) / 2, (size.bottom - size.top) / 2, w, h); camera.updateProjectionMatrix() },
     names(list) { if (boards) scene.remove(boards); boards = names(list); scene.add(boards) },
@@ -142,7 +143,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
       if (name === 'jail') { const c = lend(props.cage()); c.position.copy(p).y += 9; c.scale.setScalar(0.92); tween(460, t => { c.position.y = p.y + 9 * (1 - t) }, { to: ease.bounce, end: () => squash(a, 0.3) }); later(170, () => { thud(0.6); puff('ball', p, 16, { colors: ['#fff', '#cfc6ff'], speed: 5, up: 1.6, size: 0.5, life: 0.5, fall: 1, grow: 1.4 }); sound('clang') }); hide(c, 1250); return 1100 }
       if (name === 'flood') { puff('ball', p, 46, { colors: ['#35c8f0', '#a7ecff', '#ffffff'], speed: 5, up: 8, size: 0.36, life: 1, fall: 15 }); wave(p, '#35c8f0', 3); later(130, () => wave(p, '#a7ecff', 2.4)); const drop = new Mesh(new CircleGeometry(1.7, 30).rotateX(-PI / 2), new MeshBasicMaterial({ color: '#35c8f0', transparent: true, opacity: 0.8, depthWrite: false })); scene.add(drop); drop.position.copy(p).y += 0.06; tween(1300, t => { drop.scale.setScalar(min(1, t * 5)); drop.material.opacity = 0.75 * (1 - t) }, { to: ease.line, end: () => gone(drop) }); squash(a, 0.4, 600); return 850 }
       if (name === 'firulais') { const d = lend(props.dog()), side = p.x > 0 ? -1 : 1; d.scale.setScalar(1.15); look(i, { zoom: 0.66, ms: 1500 }); drive(d, V(p.x + side * 11, p.y, p.z + 1.6), V(p.x + side * 0.4, p.y, p.z + 1.7), 720, { to: ease.out, end: () => { d.rotation.y = 0.2; sound('bark'); squash(a, 0.5, 500); thud(0.2) } }); tween(1700, t => { d.parts.tail.rotation.z = sin(t * 70) * 0.6; d.position.y = p.y + Math.abs(sin(t * 34)) * (t < 0.45 ? 0.45 : 0.1); d.parts.head.rotation.z = t > 0.5 ? 0.25 : 0 }, { to: ease.line }); drive(d, V(p.x + side * 0.4, p.y, p.z + 1.7), V(p.x - side * 12, p.y, p.z + 1.6), 600, { after: 1650, to: ease.in }); hide(d, 2000); later(900, () => puff('bit', p.clone().setY(p.y + 2.6), 10, { colors: ['#ff6fa3', '#ff4d5e'], speed: 2, up: 3, size: 0.26, life: 0.9, fall: 3 })); return 1650 }
-      if (name === 'choque') { look(i, { zoom: 0.72, ms: 1400 }); for (const s of [-1, 1]) { const c = lend(s > 0 ? vehicles.car('#ff6fa3', '#8c2f59') : vehicles.car('#36c5f0', '#155f80')), end = V(p.x + s * 1.3, p.y, p.z + 1.7); c.scale.setScalar(0.62); drive(c, V(p.x + s * 13, p.y, p.z + 1.7), end, 420, { to: ease.in, end: () => { if (s > 0) boom(V(p.x, p.y + 0.6, p.z + 1.7)); const at = end.clone(); tween(640, t => { c.position.set(at.x + s * t * 1.8, p.y + sin(t * PI) * 2.3, at.z + t * 0.6); c.rotation.z = -s * t * PI * 2; }, { to: ease.out }) } }); hide(c, 1200) } later(420, () => squash(a, 0.5, 500)); return 1300 }
+      if (name === 'choque') { look(i, { zoom: 0.72, ms: 1400 }); for (const s of [-1, 1]) { const c = lend(s > 0 ? vehicles.car('pink') : vehicles.car('sky')), end = V(p.x + s * 1.3, p.y, p.z + 1.7); c.scale.setScalar(0.62); drive(c, V(p.x + s * 13, p.y, p.z + 1.7), end, 420, { to: ease.in, end: () => { if (s > 0) boom(V(p.x, p.y + 0.6, p.z + 1.7)); const at = end.clone(); tween(640, t => { c.position.set(at.x + s * t * 1.8, p.y + sin(t * PI) * 2.3, at.z + t * 0.6); c.rotation.z = -s * t * PI * 2; }, { to: ease.out }) } }); hide(c, 1200) } later(420, () => squash(a, 0.5, 500)); return 1300 }
       if (name === 'policia') { const c = lend(vehicles.patrol()), side = p.x > 0 ? -1 : 1, o = lend(props.officer()); look(i, { zoom: 0.68, ms: 1500 }); c.scale.setScalar(0.62); drive(c, V(p.x + side * 13, p.y, p.z + 1.9), V(p.x + side * 1.8, p.y, p.z + 1.9), 640, { to: ease.out }); siren(c, 1700); o.position.copy(p).add(V(-1.6 * side, 0, 1)); o.rotation.y = side; pop(o, 0.95, 300, 520); tween(900, t => { o.parts.head.rotation.z = sin(t * 26) * 0.14 }, { after: 700, to: ease.line }); later(900, () => { puff('bit', p.clone().setY(p.y + 2), 16, { colors: ['#46cf6b', '#c4f7bd'], speed: 4, up: 5, size: 0.42, life: 0.9 }) }); hide(o, 1650); hide(c, 1650); thud(0.2); return 1550 }
       if (name === 'protesta') { const k = lend(props.protest()); k.position.copy(p).add(V(0, 0, 1.9)); look(i, { zoom: 0.62 }); pop(k, 1.25, 340); tween(1500, t => { k.position.y = p.y + Math.abs(sin(t * 24)) * 0.4; k.rotation.z = sin(t * 24) * 0.05 }, { to: ease.line }); hide(k, 1450); later(260, () => { puff('bit', p.clone().setY(p.y + 3), 40, { colors: PARTY, speed: 6, up: 7, size: 0.34, life: 1.3, fall: 9 }); thud(0.3) }); return 1450 }
       if (name === 'gasolina') { actors.forEach((b, k) => { const g = lend(props.can()), q = b.position.clone(); g.scale.setScalar(0.8); tween(620, t => { g.position.set(q.x + 0.9, q.y + 9 * (1 - t), q.z + 0.9); g.rotation.z = (1 - t) * 3 }, { to: ease.bounce, after: k * 90 }); hide(g, 1300 + k * 90) }); later(260, () => thud(0.4)); return 900 }
@@ -173,9 +174,9 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     sky.value.lerpColors(a.sky, b.sky, t); sun.color.lerpColors(a.sun, b.sun, t); sun.intensity = a.power + (b.power - a.power) * t; fill.color.lerpColors(a.fill, b.fill, t); P.lerpVectors(a.from, b.from, t)
     const c = eye.at, r = min(40, eye.dist * 0.62); sun.target.position.copy(c); sun.position.copy(c).addScaledVector(P, 1.6); const s = sun.shadow.camera; if (Math.abs((s.right ?? 0) - r) > 1) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 10; s.far = 160; s.updateProjectionMatrix() }
   }
-  let level = 0, climbs = 0, times = []
+  let beat = 0, level = 0, climbs = 0, times = []
   function draw(dt, real = dt * 1000) {
-    now += real
+    dt *= stage.pace; real *= stage.pace; now += real
     const live = tweens; tweens = []
     const kept = []; for (const t of live) { if (now < t.from) { kept.push(t); continue } const f = min(1, (now - t.from) / t.ms); t.step(t.to(f)); if (f < 1) kept.push(t); else t.end?.() }
     tweens = kept.concat(tweens)
@@ -197,7 +198,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     eye.at.lerp(to.at, c); eye.dist += (to.dist - eye.dist) * c; eye.tilt += (to.tilt - eye.tilt) * c; eye.turn += (to.turn - eye.turn) * c
     camera.position.set(eye.at.x + sin(eye.turn) * cos(eye.tilt) * eye.dist, eye.at.y + sin(eye.tilt) * eye.dist, eye.at.z + cos(eye.turn) * cos(eye.tilt) * eye.dist)
     if (shake > 0.004) { const s = shake * shake * 0.9; camera.position.x += (random() - 0.5) * s; camera.position.y += (random() - 0.5) * s; shake *= Math.exp(-dt * 6) }
-    camera.lookAt(eye.at); gl.render(scene, camera); onframe?.()
+    camera.lookAt(eye.at); gl.shadowMap.needsUpdate = beat++ % (level ? 3 : 2) === 0 || dt > 0.2; gl.render(scene, camera); onframe?.()
   }
   let alive = true
   const tick = () => {
@@ -214,5 +215,3 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
   stage.run = () => { clock = performance.now(); tick() }; stage.stop = () => { alive = false }
   return stage
 }
-/** For the photo studio that makes the cards and the faces. */
-export const models = { travelers, vehicles, props }

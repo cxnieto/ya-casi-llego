@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "stage": "esbuild ../src/stage.js --bundle --minify --format=esm --outfile=../stage.js --legal-comments=eof",
-    "studio": "node studio.mjs"
+    "stage": "esbuild ../src/stage.js --bundle --minify --format=esm --outfile=../stage.js --legal-comments=eof"
   },
   "devDependencies": { "esbuild": "^0.28.2", "three": "^0.188.0" }
 }
