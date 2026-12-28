@@ -1,5 +1,6 @@
 """Lights, camera and film."""
 import math
+from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from kit import linear
@@ -78,15 +79,15 @@ class Scene:
 
     def __init__(self, *things, at=(0, 3.9, 13.9), to=(0, 1.62, 0), fov=24):
         self.things, self.at, self.to, self.fov = things, at, to, fov
-        self.uses = [t[0] for t in things]
+        self.uses = [t[0] for t in things if not t[0].endswith("!")]
 
 
 SCENES = {
-    "pirata": Scene(("pirata", (0.35, 0, -0.2), 0.66, 1.0), ("tuco", (-1.75, 0, 1.7), 0.4, 0.72)),
-    "taxi": Scene(("taxi", (0, 0, 0), 0.7, 1.2), ("iggy", (-0.28, 1.96, -0.3), 0.45, 0.78)),
-    "bus": Scene(("bus", (0.35, 0, -0.5), 0.62, 0.92), ("dore", (-1.8, 0, 1.9), 0.4, 0.66)),
-    "diablo": Scene(("diablo", (0.1, 0, -0.1), 0.66, 0.96)),
-    "metro": Scene(("metro", (0.95, 0.25, 0.2), 0.62, 0.98)),
+    "pirata": Scene(("pirata", (0.35, 0, -0.2), 0.66, 1.0), ("tuco!", (-1.7, 0, 1.7), 0.4, 0.92)),
+    "taxi": Scene(("taxi", (0, 0, 0), 0.7, 1.2), ("iggy!", (-0.28, 1.93, -0.3), 0.45, 0.86)),
+    "bus": Scene(("bus", (0.35, 0, -0.5), 0.62, 0.92), ("dore!", (-1.75, 0, 1.9), 0.4, 0.9)),
+    "diablo": Scene(("diablo", (0.4, 0, -0.5), 0.66, 0.88), ("mora!", (-1.75, 0, 1.8), 0.4, 0.88)),
+    "metro": Scene(("metro", (1.05, 0.45, -0.6), 0.62, 0.9), ("tito!", (-1.7, 0, 1.9), 0.4, 0.88)),
     "soborno": Scene(("bribe", (0, 0.1, 0), 0.35, 1.6), ("bill", (-1.6, 2.55, 0), 0.9, 0.85, 0.9, 0.4), ("bill", (1.45, 2.95, 0.2), -0.7, 0.8, 1.0, -0.4), ("bill", (0.1, 3.35, -0.5), 0.3, 0.8, 1.2, 0.2)),
     "cono": Scene(("coney", (0, 0, 0.3), -0.16, 2.05), ("cone", (-1.95, 0, -1.2), 0.4, 1.1), ("cone", (2.0, 0, -1.1), 0.1, 1.1)),
     "protesta": Scene(("protest", (-0.12, 0, 0), 0, 1.12)),
@@ -94,8 +95,36 @@ SCENES = {
     "firulais": Scene(("dog", (0.1, 0, 0), 0.5, 2.0)),
     "choque": Scene(("pink", (1.34, 0.2, 0.2), -1.05, 0.84, -0.2), ("sky", (-1.34, 0.2, 0.2), 1.05, 0.84, -0.2)),
     "policia": Scene(("patrol", (0.75, 0, -0.9), 0.62, 1.04), ("officer", (-1.35, 0, 1.3), 0.32, 1.02)),
-    **{f"face{i}": Scene((n, (0, 0, 0), 0.16, 1), at=(0, 1.95, 8.6), to=(0, y, 0), fov=f) for i, (n, y, f) in enumerate((("perico", 1.76, 16.2), ("iggy", 1.68, 15.6), ("tuco", 1.7, 16.2), ("dore", 1.64, 16.0)))},
 }
+
+
+def friend(name):
+    """One of the travelers of friends/, with its arms down. A "!" after the name asks for it."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(Path(__file__).resolve().parents[2] / "friends" / f"{name}.glb"))
+    new = [o for o in bpy.data.objects if o not in before]
+    body = next(o for o in new if o.type == "MESH" and o.vertex_groups)
+    bones = {b.name: Vector((b.head_local.x, b.head_local.z, -b.head_local.y)) for o in new if o.type == "ARMATURE" for b in o.data.bones}
+    mesh, groups = body.data.copy(), {g.index: g.name for g in body.vertex_groups}
+    turns = {"arm": 0.5, "cup": 0 if name == "perico" else -0.5}
+    for v, old in zip(mesh.vertices, body.data.vertices):
+        p = Vector((old.co.x, old.co.z, -old.co.y))
+        q = p.copy()
+        for g in old.groups:
+            n = groups[g.group]
+            if turns.get(n):
+                q += g.weight * (Matrix.Rotation(turns[n], 3, "Z") @ (p - bones[n]) + bones[n] - p)
+        v.co = q
+    for m in mesh.materials:
+        n = m.node_tree
+        shader = next(x for x in n.nodes if x.type == "BSDF_PRINCIPLED")
+        for link in list(shader.inputs["Emission Color"].links) + list(shader.inputs["Normal"].links):
+            n.links.remove(link)
+        shader.inputs["Emission Strength"].default_value = 0
+    mesh.shade_smooth()
+    for o in new:
+        bpy.data.objects.remove(o)
+    return bpy.data.objects.new(name, mesh)
 
 
 def shoot(name, scene, made, file):
@@ -107,6 +136,11 @@ def shoot(name, scene, made, file):
     for thing in scene.things:
         which, at, turn, size, tilt, roll = (*thing, 0, 0)[:6]
         spin = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, "Y") @ Matrix.Rotation(tilt, 4, "X") @ Matrix.Rotation(roll, 4, "Z") @ Matrix.Scale(size, 4)
+        if which.endswith("!"):
+            o = friend(which[:-1])
+            s.collection.objects.link(o)
+            o.matrix_world = spin
+            continue
         for part in made[which]:
             o = bpy.data.objects.new("copy", part.data)
             s.collection.objects.link(o)

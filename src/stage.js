@@ -4,10 +4,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { board, GOAL } from '../rules.js'
 import { along, cell, HOUSE, island, LOCK, names, rowY, rowZ, sign, signs, TILES, traffic, water } from './map.js'
-import { load } from './library.js'
+import { load as shelve } from './library.js'
+import { act, loadFriends } from './friends.js'
 import { COLORS, props, travelers, vehicles } from './models.js'
 
-export { COLORS, load, sign, signs, TILES }
+export { COLORS, sign, signs, TILES }
+/** The board needs the first file. Without the second one the friends are the simple ones that come in it. */
+export const load = url => Promise.all([shelve(url), loadFriends(name => `friends/${name}.glb`).catch(e => console.info(`Simple friends: ${e.message}`))])
 const { PI, sin, cos, min, max, random } = Math, V = (x, y, z) => new Vector3(x, y, z), UP = V(0, 1, 0)
 export const ease = {
   line: t => t, in: t => t * t * t, out: t => 1 - (1 - t) ** 3, both: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
@@ -100,9 +103,9 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     /** The first screen: the four of them at the door, and the island behind. */
     home(pick = 0, room) {
       stage.clear(); mode = 'home'; homeCast = true; hourTo = 0.12; hour = 0.12
-      actors = [0, 1, 2, 3].map(makeActor); actors.forEach((a, i) => { a.look = 0 }); stage.pick(pick, true)
+      actors = travelers.map((_, i) => makeActor(i)); actors.forEach((a, i) => { a.look = 0 }); stage.pick(pick, true)
     },
-    pick(i, quick) { if (!homeCast) return; const order = [i, ...[0, 1, 2, 3].filter(k => k !== i)], spots = size.w < size.h ? [[0, 0, 1.7], [-1.75, 0, -0.9], [1.75, 0, -0.9], [0, 0, -3]] : [[0, 0, 1.7], [2.7, 0, 0], [-2.7, 0, 0], [-4.9, 0, -1.4]]; order.forEach((k, n) => { const [x, , z] = spots[n], to = V(HOME.x + x, HOME.y, HOME.z + z); actors[k].big = n ? 1.12 : 1.5; if (quick) actors[k].position.copy(to); else { hop(k, 0, to, { high: n ? 0.8 : 2, ms: n ? 300 : 460, flip: n ? 0 : 1, last: !n }); actors[k].look = 0 } }) ; if (!quick) later(300, () => actors.forEach(a => { a.look = 0 })) },
+    pick(i, quick) { if (!homeCast) return; actors[i].hello = now + 2800; const order = [i, ...actors.map((_, k) => k).filter(k => k !== i)], spots = size.w < size.h ? [[0, 0, 1.7], [-1.9, 0, 0], [1.9, 0, 0], [0, 0, -2], [-1.9, 0, -2.6], [1.9, 0, -2.6], [-0.95, 0, -4.4], [0.95, 0, -4.4]] : [[0, 0, 1.7], [2.7, 0, 0.3], [-2.7, 0, 0.3], [-5, 0, -0.6], [1.35, 0, -2.2], [-1.35, 0, -2.2], [-3.9, 0, -2.9], [3.9, 0, -2.2]]; order.forEach((k, n) => { const [x, , z] = spots[n], to = V(HOME.x + x, HOME.y, HOME.z + z); actors[k].big = n ? 1.12 : 1.5; if (quick) actors[k].position.copy(to); else { hop(k, 0, to, { high: n ? 0.8 : 2, ms: n ? 300 : 460, flip: n ? 0 : 1, last: !n }); actors[k].look = 0 } }) ; if (!quick) later(300, () => actors.forEach(a => { a.look = 0 })) },
     clear() { for (const m of loans) gone(m); actors.forEach(a => { if (a.car) gone(a.car); gone(a) }); actors = []; homeCast = false; cones.forEach(c => gone(c)); cones.clear(); arrow.visible = false; aura.material.opacity = 0; die.visible = false; tweens = []; land.gates.forEach(d => { d.rotation.y = d.home }); land.boat.position.set(LOCK.x - 3, LOCK.y + 0.5, LOCK.z); free = { x: 0, z: 0, zoom: 1 } },
     start(animals, spots) { stage.clear(); homeCast = false; actors = animals.map(makeActor); stage.settle(spots, true); hour = hourTo = max(...spots) / GOAL; mode = 'intro'; const w = whole(); eye.dist = w.dist * 1.25; eye.at.copy(w.at); eye.tilt = 0.8; eye.turn = calm ? 0 : -0.7; later(calm ? 10 : 1300, () => { if (mode === 'intro') mode = 'follow' }) },
     /** Leaves everybody where they are, sharing the square if there are several. */
@@ -186,7 +189,7 @@ export function createStage(canvas, { calm = false, still = false, onframe } = {
     land.clouds.forEach((c, i) => { c.position.x += dt * (0.5 + i * 0.12); if (c.position.x > 60) c.position.x = -60 })
     land.lights.forEach((l, i) => { const on = sin(T * 0.8 + i * 2) > 0; l.parts.red.material.emissive.set('#ff3048'); l.parts.red.material.emissiveIntensity = on ? 1.2 : 0.1 })
     cars.forEach((c, i) => { const span = 9, u = (T * (0.55 + i * 0.09) + i * 27) % 99, n = Math.floor(u), f = u - n; if (n >= 98) { c.visible = false; return } const p = along(n, n + 1, f), q = f < 0.9 ? along(n, n + 1, f + 0.08) : along(n + 1, n + 2, f - 0.92); let d = 9; for (const a of actors) d = min(d, a.position.distanceTo(p)); c.show = (c.show ?? 0) + ((d < 2.6 || homeCast ? 0 : 1) - (c.show ?? 0)) * k; c.visible = c.show > 0.05; c.scale.setScalar(0.36 * c.show + 0.001); const h = Math.atan2(q.x - p.x, q.z - p.z); c.rotation.y = h; c.position.set(p.x - cos(h) * 0.62, p.y + 0.12, p.z + sin(h) * 0.62) })
-    actors.forEach((a, i) => { const b = a.body, w = T * (a.on ? 5.5 : 2.4) + a.mood; let turn = (a.look ?? 0) * 0.55 - b.rotation.y; turn = Math.atan2(sin(turn), cos(turn)); b.rotation.y += turn * (1 - Math.exp(-dt * 12)); a.scale.setScalar(a.scale.x + ((a.big ?? 1) - a.scale.x) * k); if (!calm) { b.parts.head.rotation.z = sin(w) * (a.on || homeCast ? 0.1 : 0.05); b.parts.head.rotation.x = sin(w * 0.7) * 0.05; b.position.y = a.party ? Math.abs(sin(T * 7)) * 0.7 : a.on || homeCast ? Math.abs(sin(w * 0.8)) * 0.09 : 0; if (a.party) b.rotation.y += dt * 5 } })
+    actors.forEach((a, i) => { const b = a.body, w = T * (a.on ? 5.5 : 2.4) + a.mood; let turn = (a.look ?? 0) * 0.55 - b.rotation.y; turn = Math.atan2(sin(turn), cos(turn)); b.rotation.y += turn * (1 - Math.exp(-dt * 12)); a.scale.setScalar(a.scale.x + ((a.big ?? 1) - a.scale.x) * k); if (b.bones) { const speed = a.was ? P.copy(a.position).setY(a.was.y).distanceTo(a.was) / max(dt, 0.001) : 0; (a.was ??= V(0, 0, 0)).copy(a.position); act(b, a.car ? 'ride' : a.party ? 'jump' : speed > 1.5 ? 'run' : a.hello > now ? 'wave' : a.on ? 'ready' : 'idle', T, dt, calm); if (a.party && !calm) b.rotation.y += dt * 1.6 } else if (!calm) { b.parts.head.rotation.z = sin(w) * (a.on || homeCast ? 0.1 : 0.05); b.parts.head.rotation.x = sin(w * 0.7) * 0.05; b.position.y = a.party ? Math.abs(sin(T * 7)) * 0.7 : a.on || homeCast ? Math.abs(sin(w * 0.8)) * 0.09 : 0; if (a.party) b.rotation.y += dt * 5 } })
     const on = actors.find(a => a.on); if (on && arrow.visible) { arrow.position.copy(on.position).y += 3.55 * on.scale.x / 0.92 + sin(T * 5) * 0.16; arrow.rotation.set(PI / 4, T * 2.4, 0.615); aura.position.copy(on.position); let row = 0; for (let r = 1; r < 10; r++) if (Math.abs(rowZ(r) - on.position.z) < Math.abs(rowZ(row) - on.position.z)) row = r; aura.position.y = rowY(row) + 0.34; aura.material.opacity = 0.34 + sin(T * 5) * 0.12; aura.scale.setScalar(1 + sin(T * 5) * 0.06) }
     fly(bits, dt); fly(balls, dt)
     // Camera

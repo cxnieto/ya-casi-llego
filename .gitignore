@@ -2,3 +2,4 @@ node_modules
 tools/blender/models.raw.glb
 tools/blender/pictures
 __pycache__
+tools/sculpt/*.so
