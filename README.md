@@ -4,7 +4,7 @@ A board game for the browser. Everybody leaves home in Panamá Oeste, everybody 
 
 **[Play it here](https://christian-nieto.vercel.app/ya-casi-llego/index.html)**
 
-![The start screen: eight animals in front of a toy city](docs/home.webp)
+![Choosing among eight animals in front of a toy city, and the first turn of a game](docs/play.webp)
 
 - Eight travelers to choose from: Perico the sloth, Iggy the iguana, Tuco the toucan, Doré the frog, Mora the cat, Canelo the dog, Tito the mole and Alba the harpy eagle, the national bird of Panama.
 - Play against three machines, on one screen, or online: 2 to 4 people, one room code, no account.
