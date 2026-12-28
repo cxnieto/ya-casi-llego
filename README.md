@@ -2,6 +2,10 @@
 
 A board game for the browser. Everybody leaves home in Panamá Oeste, everybody is late, and the first one to reach the locks of the canal wins.
 
+**[Play it here](https://christian-nieto.vercel.app/ya-casi-llego/index.html)**
+
+![The start screen: a sloth, a toucan and two friends in front of a toy city](docs/home.webp)
+
 - Play against three machines, on one screen, or online: 2 to 4 people, one room code, no account.
 - The host's browser runs the rules. Guests only receive what they may see, so nobody can read another hand from the console.
 - Whoever leaves an online game is replaced by a machine until they are back. If the host leaves, the game ends.
