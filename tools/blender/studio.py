@@ -82,6 +82,10 @@ class Scene:
         self.uses = [t[0] for t in things if not t[0].endswith("!")]
 
 
+def View(*things):
+    return Scene(*things, at=(0, 6.2, 14.5), to=(0, 1.75, 0), fov=26)
+
+
 SCENES = {
     "pirata": Scene(("pirata", (0.35, 0, -0.2), 0.66, 1.0), ("tuco!", (-1.7, 0, 1.7), 0.4, 0.92)),
     "taxi": Scene(("taxi", (0, 0, 0), 0.7, 1.2), ("iggy!", (-0.28, 1.93, -0.3), 0.45, 0.86)),
@@ -94,6 +98,37 @@ SCENES = {
     "gasolina": Scene(("can", (0.05, 0.02, 0), -0.4, 1.85)),
     "firulais": Scene(("dog", (0.1, 0, 0), 0.5, 2.0)),
     "choque": Scene(("pink", (1.34, 0.2, 0.2), -1.05, 0.84, -0.2), ("sky", (-1.34, 0.2, 0.2), 1.05, 0.84, -0.2)),
+    # The postcards: wide pictures, seen from a little higher.
+    "card-stones": View(("stones", (0, 0, 0), 0.2, 1.7)),
+    "card-galleon": View(("galleon", (0, 0.2, 0), 0.9, 0.84)),
+    "card-corsair": View(("corsair", (0.5, 0.2, -0.3), 0.8, 0.84), ("raider", (-2.3, 0, 1.6), 0.4, 0.95)),
+    "card-old_tower": View(("old_tower", (0, -0.1, -0.6), 0.35, 0.78), ("palm", (-3, 0, -1.4), 0, 0.9), ("jungle1", (2.8, 0, -0.8), 0, 1.1)),
+    "card-canoe": View(("canoe", (0.2, 0.1, 0.4), 0.95, 1.55), ("jungle1", (-2.7, 0, -2.2), 0, 1.5), ("ceiba", (2.4, 0, -2.4), 0, 1.0)),
+    "card-palenque": View(("hut", (-1.3, 0, 0), 0.3, 1.1), ("ceiba", (1.9, 0, -0.8), 0, 1.15), ("jungle0", (0.8, 0, 0.9), 0, 0.8), ("jungle1", (-3.2, 0, -1), 0, 1.2)),
+    "card-fort": View(("fort", (0, 0, 0), 0.35, 0.98)),
+    "card-customs": View(("customs", (0, 0, -0.4), 0.3, 1.08), ("chest", (-1.9, 0, 1.9), 0.4, 0.8)),
+    "card-mule": View(("mule", (0.4, 0, 0.4), 0.7, 1.5), ("lantern", (-2.1, 0, -0.4), 0, 1.15)),
+    "card-chapel": View(("chapel", (0, 0, 0), 0.4, 1.14), ("palm", (2.6, 0, -0.8), 0, 0.85), ("bush", (-1.9, 0, 0.9), 0, 1.2)),
+    "card-cathedral": View(("cathedral", (0, 0, -0.4), 0.3, 1.0), ("colonial1", (-2.7, 0, -0.6), 0.2, 1.0), ("colonial0", (2.7, 0, -0.8), 0.1, 1.0)),
+    "card-chest": View(("chest", (0, 0, 0.4), 0.35, 2.1)),
+    "card-train": View(("train", (0.2, -0.1, 0), 0.85, 0.98)),
+    "card-flag": View(("flag", (-1.5, -0.1, 0), 0.1, 0.8), ("jungle0", (0.9, 0, 0.7), 0, 1.2), ("jungle1", (-0.4, 0, 1.0), 0, 0.9), ("bush", (2.3, 0, 0.8), 0, 1.1)),
+    "card-umbrella0": View(("umbrella0", (-0.7, 0, 0.2), 0.2, 1.5), ("umbrella1", (1.7, 0, -1), 0.4, 1.3), ("palm", (-2.9, 0, -1.2), 0.3, 1.0)),
+    "card-control": View(("control", (0, 0, 0), 0.4, 1.55)),
+    "card-jungle": View(("ceiba", (-0.4, 0, -0.6), 0, 1.15), ("jungle1", (-2.4, 0, 0.2), 0, 1.4), ("jungle0", (1.7, 0, 0.6), 0, 1.4), ("jungle2", (0.2, 0, 1.4), 0, 0.9)),
+    "card-panga": View(("panga", (0, 0.1, 0.6), 1.0, 1.5), ("island", (1.9, 0, -2.2), 0, 1.1)),
+    "card-ship": View(("ship", (0, 0.2, 0), 0.9, 0.86)),
+    "card-normal": View(("normal", (0, 0, 0), 0.3, 1.08)),
+    "card-bridge": View(("span", (0, 0.3, 0), 0.35, 0.8)),
+    "card-volcano": View(("volcano", (0, -0.4, -0.6), 0.4, 0.98), ("jungle0", (-2.6, 0, 1.5), 0, 0.8), ("house1", (2.3, 0, 1.6), -0.2, 0.42)),
+    "card-ceiba": View(("ceiba", (0, 0, 0), 0, 1.25), ("jungle1", (2.2, 0, -0.6), 0, 1.3), ("jungle1", (-2.3, 0, -0.4), 1, 1.3), ("banana", (1.2, 0, 1.4), 0, 0.9)),
+    "card-stilts": View(("stilts", (0.2, 0, 0), 0.35, 1.1), ("jungle1", (-2.6, 0, -1), 0, 1.4), ("banana", (2.7, 0, 0), 0, 1.2)),
+    "card-island": View(("island", (0, 0.4, 0.2), 0.2, 1.7)),
+    "card-hut": View(("hut", (-0.9, 0, 0), 0.35, 1.25), ("hut", (2.1, 0, -1.2), 0, 0.95), ("banana", (-3.0, 0, -0.4), 0, 1.2)),
+    "card-metro": View(("metro", (0.2, 0.3, 0), 0.75, 1.02)),
+    "card-hat": View(("hat", (0, 0.2, 0), 0.2, 1.65)),
+    "card-mask": View(("mask", (0, -0.7, 0), 0.25, 1.26)),
+    "card-home": View(("home", (-0.9, 0, 0), 0.35, 1.2), ("house2", (2.2, 0, -0.9), -0.1, 1.0), ("mango", (-3.1, 0, -0.6), 0, 1.0)),
     "policia": Scene(("patrol", (0.75, 0, -0.9), 0.62, 1.04), ("officer", (-1.35, 0, 1.3), 0.32, 1.02)),
 }
 
@@ -149,7 +184,7 @@ def shoot(name, scene, made, file):
         spark()
     lens(scene.at, scene.to, scene.fov)
     size = 400 if name.startswith("face") else 640
-    render(file, size, size, 96)
+    render(file, size, 420 if name.startswith("card-") else size, 48 if name.startswith("card-") else 96)
 
 
 def spark():

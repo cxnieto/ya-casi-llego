@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { act, board, cards, GOAL, newGame, playable, think, view, waiting } from '../rules.js'
-const start = (n = 2, seed = 7) => { const g = newGame(Array.from({ length: n }, (_, i) => ({ name: `P${i}` })), seed); g.turn = 0; for (const p of g.players) p.hand = []; return g }
+import { act, cards, maps, newGame, playable, think, view, waiting } from '../rules.js'
+const { board, goal: GOAL } = maps.ciudad
+const start = (n = 2, seed = 7, map) => { const g = newGame(Array.from({ length: n }, (_, i) => ({ name: `P${i}` })), seed, map); g.turn = 0; for (const p of g.players) p.hand = []; return g }
 /** Looks for the luck that gives this number on the die. */
 const rolling = (g, n, more = {}) => { for (let s = 1; s < 500; s++) { const r = act({ ...g, seed: s }, 0, { do: 'roll' }); if (r.roll === n && Object.entries(more).every(([k, v]) => r.players[0][k] === v)) return r } throw new Error('no luck') }
 const total = g => g.deck.length + g.discard.length + g.players.reduce((n, p) => n + p.hand.length, 0)
@@ -30,13 +31,21 @@ test('draws at the end, up to 5 cards', () => { let g = start(); g.players[0].ha
 test('the first to arrive wins, and then nobody moves', () => { const g = start(); g.players[0].pos = 97; const r = rolling(g, 5); assert.equal(r.winner, 0); assert.equal(r.players[0].pos, GOAL); assert.equal(act(r, 1, { do: 'roll' }), null) })
 test('nobody sees the cards of the others', () => { const g = newGame([{}, {}, {}], 3), v = view(g, 1); assert.equal(v.players[0].hand.length, 0); assert.equal(v.players[0].count, 3); assert.equal(v.players[1].hand.length, 3); assert.ok(!('deck' in v) && !('seed' in v)) })
 test('nonsense moves do nothing', () => { const g = newGame([{}, {}], 3); for (const m of [{}, { do: 'end' }, { do: 'card', card: 'nada' }, { do: 'card', card: '__proto__' }, { do: 'discard', index: -1 }, { do: 'bribe', yes: true }]) assert.equal(act(g, g.turn, m), null); assert.equal(act(g, 9, { do: 'roll' }), null) })
-test('3000 whole games between machines', () => {
+test('every map has a way out: a stop to go to, and a jail behind each checkpoint', () => {
+  for (const { board, goal } of Object.values(maps)) { assert.equal(board.length, goal + 1); board.forEach((k, i) => { if (k === 'police') assert.ok(board.lastIndexOf('jail', i) > 0); if (k === 'bump') assert.notEqual(board[i - 2], 'bump') }) }
+})
+test('the chest and the party', () => {
+  const g = start(3, 7, 'oro'); g.players[0].pos = 3; assert.equal(rolling(g, 5).players[0].hand.length, 3, 'one of the cash and two of the chest')
+  const f = start(3, 7, 'pais'); f.players[0].pos = 25; const r = rolling(f, 3); assert.equal(r.players[0].hand.length, 3); assert.deepEqual(r.players.slice(1).map(p => p.hand.length), [1, 1])
+})
+test('a map that does not exist is the city, and old games go on', () => { assert.equal(newGame([{}, {}], 3, '__proto__').map, 'ciudad'); const g = newGame([{}, {}], 3); delete g.map; g.turn = 0; assert.ok(act(g, 0, { do: 'roll' })) })
+for (const map of Object.keys(maps)) test(`3000 whole games between machines: ${map}`, () => {
   const rounds = [], wins = [0, 0, 0, 0]
   for (let s = 1; s <= 3000; s++) {
     const n = 2 + (s % 3)
-    let g = newGame(Array.from({ length: n }, () => ({ bot: true })), s * 7919), moves = 0; const first = g.turn
+    let g = newGame(Array.from({ length: n }, () => ({ bot: true })), s * 7919, map), moves = 0; const first = g.turn
     while (g.winner === null) { const w = waiting(g), next = act(g, w, think(g, w)); assert.ok(next, `stuck in game ${s}`); g = next; assert.equal(total(g), 40); assert.ok(++moves < 3000, `endless game ${s}`) }
     if (n === 4) { rounds.push(g.round); wins[(g.winner - first + 4) % 4]++ }
   }
-  rounds.sort((a, b) => a - b); console.log('rounds', rounds[0], rounds[rounds.length >> 1], rounds.at(-1), 'wins by order', wins)
+  rounds.sort((a, b) => a - b); console.log(map, 'rounds', rounds[0], rounds[rounds.length >> 1], rounds.at(-1), 'wins by order', wins)
 })

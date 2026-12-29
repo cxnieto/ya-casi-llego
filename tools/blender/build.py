@@ -12,13 +12,14 @@ from mathutils import Matrix, Vector
 
 import kit
 import models
+import panama
 import studio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 what = sys.argv[1] if len(sys.argv) > 1 else "models"
 kit.clear()
 made = {}
-for make in models.TRAVELERS + models.VEHICLES + models.PROPS + models.SCENERY:
+for make in models.TRAVELERS + models.VEHICLES + models.PROPS + models.SCENERY + panama.PLACES + (panama.PICTURES if what == "pictures" else []):
     m = make()
     if what == "models" or m.name in [x for scene in studio.SCENES.values() for x in scene.uses]:
         made[m.name] = kit.bake(m)
