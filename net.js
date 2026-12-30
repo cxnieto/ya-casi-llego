@@ -34,7 +34,12 @@ export async function join(code, me, { message, closed }) {
     peer.on('error', fail)
     peer.on('open', () => {
       const line = peer.connect(`yacasillego-${clean(code)}`, { reliable: true })
-      line.on('open', () => { clearTimeout(late); line.send(me); ok({ send: d => line.open && line.send(d), close: () => peer.destroy() }) })
+      line.on('open', () => {
+        clearTimeout(late)
+        // From here on both screens talk directly, so losing the meeting service does not end the game.
+        peer.off('error', fail); peer.on('error', () => {})
+        line.send(me); ok({ send: d => line.open && line.send(d), close: () => peer.destroy() })
+      })
       line.on('data', message); line.on('close', closed)
     })
   })
